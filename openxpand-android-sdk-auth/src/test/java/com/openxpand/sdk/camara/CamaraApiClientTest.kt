@@ -32,62 +32,6 @@ class CamaraApiClientTest {
         mockServer.shutdown()
     }
 
-    // ── checkSimSwap ──────────────────────────────────────────────
-
-    @Test
-    fun `checkSimSwap returns true when swapped`() = runTest {
-        mockServer.enqueue(MockResponse()
-            .setResponseCode(200)
-            .setBody("""{"swapped":true}"""))
-
-        assertTrue(client.checkSimSwap("token", "+541198765432"))
-    }
-
-    @Test
-    fun `checkSimSwap returns false when not swapped`() = runTest {
-        mockServer.enqueue(MockResponse()
-            .setResponseCode(200)
-            .setBody("""{"swapped":false}"""))
-
-        assertFalse(client.checkSimSwap("token", "+541198765432"))
-    }
-
-    @Test
-    fun `checkSimSwap sends Bearer token in Authorization header`() = runTest {
-        mockServer.enqueue(MockResponse()
-            .setResponseCode(200)
-            .setBody("""{"swapped":false}"""))
-
-        client.checkSimSwap("my-token", "+541198765432")
-
-        assertEquals("Bearer my-token", mockServer.takeRequest().getHeader("Authorization"))
-    }
-
-    @Test
-    fun `checkSimSwap sends phoneNumber in request body`() = runTest {
-        mockServer.enqueue(MockResponse()
-            .setResponseCode(200)
-            .setBody("""{"swapped":false}"""))
-
-        client.checkSimSwap("token", "+541198765432")
-
-        assertTrue(mockServer.takeRequest().body.readUtf8().contains("+541198765432"))
-    }
-
-    @Test
-    fun `checkSimSwap throws CamaraApiException on HTTP error`() = runTest {
-        mockServer.enqueue(MockResponse().setResponseCode(401).setBody("Unauthorized"))
-
-        try {
-            client.checkSimSwap("bad-token", "+541198765432")
-            fail("Expected CamaraApiException")
-        } catch (e: CamaraApiException) {
-            assertTrue(e.message!!.contains("401"))
-        }
-    }
-
-    // ── verifyNumber ──────────────────────────────────────────────
-
     @Test
     fun `verifyNumber returns true when number matches`() = runTest {
         mockServer.enqueue(MockResponse()
@@ -95,6 +39,10 @@ class CamaraApiClientTest {
             .setBody("""{"devicePhoneNumberVerified":true}"""))
 
         assertTrue(client.verifyNumber("token", "+541198765432"))
+        assertEquals(1, mockServer.requestCount)
+        val request = mockServer.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/camara/number-verification/v0/verify", request.path)
     }
 
     @Test

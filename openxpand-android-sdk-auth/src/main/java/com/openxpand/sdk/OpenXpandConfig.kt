@@ -1,11 +1,12 @@
 package com.openxpand.sdk
 
 /**
- * Fixed product URLs for GET /auth requests (IP+port HTTPS and cellular HTTP).
+ * Fixed authorization scope and product URLs for GET /auth requests (IP+port HTTPS and cellular HTTP).
  * Not configurable by the integrating app; the gateway for POST /token is set via
  * [OpenXpandConfig.baseGatewayUrl].
  */
 object OpenXpandDefaults {
+    internal const val AUTH_SCOPE = "dpv:FraudPreventionAndDetection#number-verification"
     const val BASE_AUTH_HTTPS_URL = "https://auth.openxpand.com"
     const val BASE_CELLULAR_HTTP_URL = "http://opengw.openxpand.com"
     const val BASE_CAMARA_API_URL = "https://api.openxpand.com"
@@ -26,7 +27,7 @@ data class OpenXpandConfig(
      */
     val baseGatewayUrl: String = "https://opengw.openxpand.com",
     /**
-     * Base URL for CAMARA APIs (SIM swap, number verification).
+     * Base URL for the CAMARA Number Verification API.
      * Override for staging or testing environments.
      */
     val baseCamaraApiUrl: String = OpenXpandDefaults.BASE_CAMARA_API_URL,
@@ -49,6 +50,7 @@ data class OpenXpandConfig(
     val tokenEndpoint: String
         get() = "${baseGatewayUrl.trimEnd('/')}/auth/realms/$tenant/protocol/openid-connect/token"
 
+    @Deprecated("The SDK no longer calls SIM Swap.")
     val simSwapEndpoint: String
         get() = "${baseCamaraApiUrl.trimEnd('/')}/api/camara/sim-swap/v0/check"
 

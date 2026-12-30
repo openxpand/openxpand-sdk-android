@@ -108,26 +108,19 @@ class OpenXpandAuth(
     }
 
     // ──────────────────────────────────────────────────────────────
-    //  CAMARA API — SIM Swap + Number Verification
+    //  CAMARA API — Number Verification
     // ──────────────────────────────────────────────────────────────
 
     /**
      * Verifies that [phoneNumber] belongs to the authenticated subscriber.
      *
-     * First checks for a recent SIM swap. If the SIM was swapped ([NumberVerificationResult.SimSwapped]),
-     * the call is aborted to prevent SIM-swap fraud. Only when the SIM is stable does it proceed
-     * to confirm the phone number via the Number Verification API.
-     *
-     * @param accessToken Bearer token obtained from [authenticate] or your own token exchange.
+     * @param accessToken Bearer token with access to Number Verification.
      * @param phoneNumber Phone number to verify, E.164 format recommended **without the
      *                    mobile `9` prefix for Argentine numbers** (e.g. `"+541198765432"`,
      *                    not `"+5491198765432"`). The CAMARA backend rejects the mobile-prefixed form.
      */
     suspend fun verifyNumber(accessToken: String, phoneNumber: String): NumberVerificationResult {
         return try {
-            val swapped = camaraApiClient.checkSimSwap(accessToken, phoneNumber)
-            if (swapped) return NumberVerificationResult.SimSwapped
-
             val verified = camaraApiClient.verifyNumber(accessToken, phoneNumber)
             NumberVerificationResult.Success(verified)
         } catch (e: Exception) {

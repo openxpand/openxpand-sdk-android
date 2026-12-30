@@ -5,6 +5,11 @@ import org.junit.Test
 
 class OpenXpandConfigTest {
 
+    @Test
+    fun `authorization requests only Number Verification`() {
+        assertEquals("dpv:FraudPreventionAndDetection#number-verification", OpenXpandDefaults.AUTH_SCOPE)
+    }
+
     private val config = OpenXpandConfig(
         clientId = "test-client",
         tenant = "acme",

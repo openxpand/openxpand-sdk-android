@@ -3,10 +3,7 @@ package com.openxpand.sdk
 sealed class NumberVerificationResult {
     data class Success(val verified: Boolean) : NumberVerificationResult()
 
-    /**
-     * SIM card was recently swapped. Verification aborted — treat as authentication failure
-     * to prevent SIM-swap fraud.
-     */
+    @Deprecated("verifyNumber no longer checks SIM Swap and never returns this result.")
     object SimSwapped : NumberVerificationResult()
 
     data class Error(

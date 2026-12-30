@@ -93,7 +93,7 @@ val auth = OpenXpandAuth(
 
 ## Authentication methods
 
-The SDK offers 2 methods to identify the subscriber:
+Both methods request only `dpv:FraudPreventionAndDetection#number-verification` in the OAuth2 `scope` parameter.
 
 ### 1. IP + Port (HTTPS)
 
@@ -107,7 +107,7 @@ Sends an HTTPS request to the auth server. The server identifies the subscriber 
 
 ## Recommended usage: authorization in the SDK, token outside the SDK
 
-The SDK **only** performs the **GET** to the authorization endpoint (IP + port, cellular, or both via `authorize()`). The **POST** to the `/token` endpoint must be implemented by your app or your backend: the SDK **does not** include code-for-token exchange for the standard OpenID flow.
+The SDK **only** performs the **GET** to the authorization endpoint (IP + port, cellular, or both via `authorize()`). The **POST** to the `/token` endpoint must be implemented by your app or your backend: the SDK **does not** include code-for-token exchange in these authorization-only methods.
 
 ### Step 1 — Obtain the authorization code (SDK)
 
@@ -181,7 +181,7 @@ val result = auth.authenticate()
 when (result) {
     is AuthResult.Success -> {
         val accessToken = result.accessToken
-        // Use accessToken to call Number Verification or any protected API
+        // Use accessToken to call Number Verification if the token grants access
     }
     is AuthResult.Error -> {
         val message = result.message
@@ -191,14 +191,10 @@ when (result) {
 
 ---
 
-### Step 3 — Verify the phone number (SIM Swap + Number Verification)
+### Step 3 — Verify the phone number
 
-Once you have the `access_token`, call `verifyNumber()`. The SDK runs two CAMARA APIs in sequence:
+`verifyNumber()` sends a single request to check whether the phone number belongs to the authenticated subscriber.
 
-1. **SIM Swap check** — detects whether the SIM was recently swapped (fraud signal).
-   - `POST https://api.openxpand.com/api/camara/sim-swap/v0/check`
-   - Response: `{ "swapped": true | false }`
-2. **Number Verification** — confirms the phone number belongs to the authenticated subscriber. Only executed when `swapped = false`.
    - `POST https://api.openxpand.com/api/camara/number-verification/v0/verify`
    - Response: `{ "devicePhoneNumberVerified": true | false }`
 
@@ -213,17 +209,12 @@ when (val result = auth.verifyNumber(accessToken, phoneNumber = "+541198765432")
             // Number does not match — reject
         }
     }
-    is NumberVerificationResult.SimSwapped -> {
-        // SIM was recently swapped — treat as authentication failure
-        // Do NOT proceed; possible SIM-swap fraud
-    }
+    NumberVerificationResult.SimSwapped -> { /* Reject legacy result */ }
     is NumberVerificationResult.Error -> {
         val message = result.message
     }
 }
 ```
-
-> `verifyNumber()` accepts any `accessToken` — whether obtained via `authenticate()` (full SDK flow) or your own backend token exchange.
 
 ---
 
@@ -263,11 +254,11 @@ when (val result = auth.verifyNumber(accessToken, phoneNumber = "+541198765432")
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `verifyNumber(accessToken, phoneNumber)` | `NumberVerificationResult` | Checks SIM swap first; if stable, verifies the phone number. |
+| `verifyNumber(accessToken, phoneNumber)` | `NumberVerificationResult` | Calls Number Verification directly. |
 
 **`NumberVerificationResult`**:
 - `Success(verified: Boolean)` — `verified = true` means the number matches the subscriber
-- `SimSwapped` — SIM was recently swapped; treat as authentication failure
+- `SimSwapped` is deprecated and retained for compatibility. The SDK no longer checks SIM Swap or returns this result.
 - `Error(message: String, cause: Throwable?)`
 
 ---
