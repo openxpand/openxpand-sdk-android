@@ -5,6 +5,7 @@ import com.openxpand.sdk.cellular.CellularRequestManager
 import com.openxpand.sdk.pkce.PkceGenerator
 import com.openxpand.sdk.internal.SdkHttpClient
 import com.openxpand.sdk.silent.SilentLoginManager
+import com.openxpand.sdk.camara.CamaraVerification
 import com.openxpand.sdk.camara.CamaraApiClient
 import com.openxpand.sdk.token.TokenExchanger
 
@@ -16,7 +17,7 @@ class OpenXpandAuth(
     private val silentLoginManager = SilentLoginManager(config)
     private val cellularRequestManager = CellularRequestManager(context, config)
     private val tokenExchanger = TokenExchanger(config)
-    private val camaraApiClient = CamaraApiClient(config)
+    private val verification = CamaraVerification(CamaraApiClient(config))
 
     // ──────────────────────────────────────────────────────────────
     //  Authorization-only methods (return code + verifier)
@@ -108,7 +109,7 @@ class OpenXpandAuth(
     }
 
     // ──────────────────────────────────────────────────────────────
-    //  CAMARA API — Number Verification
+    //  CAMARA APIs — Number Verification and SIM Swap
     // ──────────────────────────────────────────────────────────────
 
     /**
@@ -119,14 +120,16 @@ class OpenXpandAuth(
      *                    mobile `9` prefix for Argentine numbers** (e.g. `"+541198765432"`,
      *                    not `"+5491198765432"`). The CAMARA backend rejects the mobile-prefixed form.
      */
-    suspend fun verifyNumber(accessToken: String, phoneNumber: String): NumberVerificationResult {
-        return try {
-            val verified = camaraApiClient.verifyNumber(accessToken, phoneNumber)
-            NumberVerificationResult.Success(verified)
-        } catch (e: Exception) {
-            NumberVerificationResult.Error("Number verification failed: ${e.message}", e)
-        }
-    }
+    suspend fun verifyNumber(accessToken: String, phoneNumber: String): NumberVerificationResult =
+        verification.verifyNumber(accessToken, phoneNumber)
+
+    /** Checks SIM Swap only. A successful response reports whether a swap occurred. */
+    suspend fun checkSimSwap(accessToken: String, phoneNumber: String): SimSwapResult =
+        verification.checkSimSwap(accessToken, phoneNumber)
+
+    /** Requires both permissions. Only verifies the number after a negative SIM Swap check. */
+    suspend fun verifyNumberAndSimSwap(accessToken: String, phoneNumber: String): NumberVerificationResult =
+        verification.verifyNumberAndSimSwap(accessToken, phoneNumber)
 
     companion object {
         /**

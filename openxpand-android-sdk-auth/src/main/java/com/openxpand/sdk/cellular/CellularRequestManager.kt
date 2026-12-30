@@ -7,7 +7,6 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import com.openxpand.sdk.OpenXpandConfig
-import com.openxpand.sdk.OpenXpandDefaults
 import com.openxpand.sdk.internal.SdkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -92,14 +91,7 @@ internal class CellularRequestManager(
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
 
-        val url = config.cellularAuthEndpoint.toHttpUrl().newBuilder()
-            .addQueryParameter("response_type", "code")
-            .addQueryParameter("client_id", config.clientId)
-            .addQueryParameter("redirect_uri", config.redirectUri)
-            .addQueryParameter("scope", OpenXpandDefaults.AUTH_SCOPE)
-            .addQueryParameter("code_challenge", codeChallenge)
-            .addQueryParameter("code_challenge_method", "S256")
-            .build()
+        val url = config.authorizationUrl(config.cellularAuthEndpoint, codeChallenge)
 
         val request = Request.Builder()
             .url(url)

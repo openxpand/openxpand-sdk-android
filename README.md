@@ -66,6 +66,28 @@ val config = OpenXpandConfig(
 |-----------|---------|-------------|
 | `clientSecret` | `""` | Only if the client is confidential and the token exchange runs in code that can safely use the secret. |
 | `baseGatewayUrl` | `https://opengw.openxpand.com` | Gateway base; used to document the **POST /token** path (`tokenEndpoint`). The **GET /auth** requests use fixed URLs defined in the SDK (`OpenXpandDefaults`). |
+| `scopes` | `setOf(OpenXpandScope.NUMBER_VERIFICATION)` | Non-empty set of OAuth scope strings shared by both authorization methods. |
+
+### Choosing scopes
+
+| Constant | OAuth scope |
+|----------|-------------|
+| `OpenXpandScope.NUMBER_VERIFICATION` | `dpv:FraudPreventionAndDetection#number-verification` |
+| `OpenXpandScope.SIM_SWAP` | `dpv:FraudPreventionAndDetection#sim-swap` |
+| `OpenXpandScope.OPENID` | `openid` (optional) |
+
+To request both API permissions, use the following configuration before initializing the SDK.
+
+```kotlin
+import com.openxpand.sdk.OpenXpandScope
+
+val combinedConfig = config.copy(
+    scopes = setOf(OpenXpandScope.NUMBER_VERIFICATION, OpenXpandScope.SIM_SWAP)
+)
+val simOnlyConfig = config.copy(scopes = setOf(OpenXpandScope.SIM_SWAP))
+```
+
+Pass your chosen configuration to `OpenXpandAuth`. Custom scopes are supported as strings, for example `setOf(OpenXpandScope.NUMBER_VERIFICATION, "custom:read")`. Supply one unencoded token per entry. Empty sets, empty strings and whitespace within entries are rejected.
 
 ### Fixed SDK URLs (`OpenXpandDefaults`)
 
@@ -93,7 +115,7 @@ val auth = OpenXpandAuth(
 
 ## Authentication methods
 
-Both methods request only `dpv:FraudPreventionAndDetection#number-verification` in the OAuth2 `scope` parameter.
+Both methods send the configured scopes as a single space-separated OAuth2 `scope` parameter. By default they request only Number Verification.
 
 ### 1. IP + Port (HTTPS)
 
@@ -191,7 +213,11 @@ when (result) {
 
 ---
 
-### Step 3 — Verify the phone number
+### Step 3 — Choose a verification method
+
+Scopes control the authorization request. Calling a method determines which APIs run. You can also pass a token from your backend. The token must grant access to the APIs you call.
+
+#### Number Verification only
 
 `verifyNumber()` sends a single request to check whether the phone number belongs to the authenticated subscriber.
 
@@ -209,7 +235,7 @@ when (val result = auth.verifyNumber(accessToken, phoneNumber = "+541198765432")
             // Number does not match — reject
         }
     }
-    NumberVerificationResult.SimSwapped -> { /* Reject legacy result */ }
+    NumberVerificationResult.SimSwapped -> { /* Only possible in the combined flow */ }
     is NumberVerificationResult.Error -> {
         val message = result.message
     }
@@ -217,6 +243,30 @@ when (val result = auth.verifyNumber(accessToken, phoneNumber = "+541198765432")
 ```
 
 ---
+
+### SIM Swap only
+
+`checkSimSwap()` sends a single POST to `/api/camara/sim-swap/v0/check`. A successful response can indicate either a recent swap or a stable SIM.
+
+```kotlin
+import com.openxpand.sdk.SimSwapResult
+
+when (val result = auth.checkSimSwap(accessToken, "+541198765432")) {
+    is SimSwapResult.Success -> {
+        if (result.swapped) { /* Handle recent SIM change */ }
+    }
+    is SimSwapResult.Error -> { /* Check failed */ }
+}
+```
+
+### Combined verification
+
+Use a token with both permissions. SIM Swap runs first. A recent swap returns `SimSwapped` and a failed check returns `Error`. Only a successful response with `swapped = false` triggers Number Verification.
+
+```kotlin
+val result = auth.verifyNumberAndSimSwap(accessToken, "+541198765432")
+val verified = result is NumberVerificationResult.Success && result.verified
+```
 
 ## API summary
 
@@ -255,10 +305,12 @@ when (val result = auth.verifyNumber(accessToken, phoneNumber = "+541198765432")
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `verifyNumber(accessToken, phoneNumber)` | `NumberVerificationResult` | Calls Number Verification directly. |
+| `checkSimSwap(accessToken, phoneNumber)` | `SimSwapResult` | Checks only SIM Swap. |
+| `verifyNumberAndSimSwap(accessToken, phoneNumber)` | `NumberVerificationResult` | Checks SIM Swap before Number Verification. |
 
 **`NumberVerificationResult`**:
 - `Success(verified: Boolean)` — `verified = true` means the number matches the subscriber
-- `SimSwapped` is deprecated and retained for compatibility. The SDK no longer checks SIM Swap or returns this result.
+- `SimSwapped` — the combined flow stopped after detecting a recent SIM change.
 - `Error(message: String, cause: Throwable?)`
 
 ---

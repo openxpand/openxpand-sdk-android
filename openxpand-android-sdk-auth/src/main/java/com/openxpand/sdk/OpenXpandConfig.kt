@@ -1,18 +1,25 @@
 package com.openxpand.sdk
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
+object OpenXpandScope {
+    const val OPENID = "openid"
+    const val NUMBER_VERIFICATION = "dpv:FraudPreventionAndDetection#number-verification"
+    const val SIM_SWAP = "dpv:FraudPreventionAndDetection#sim-swap"
+}
+
 /**
- * Fixed authorization scope and product URLs for GET /auth requests (IP+port HTTPS and cellular HTTP).
+ * Fixed product URLs for GET /auth requests (IP+port HTTPS and cellular HTTP).
  * Not configurable by the integrating app; the gateway for POST /token is set via
  * [OpenXpandConfig.baseGatewayUrl].
  */
 object OpenXpandDefaults {
-    internal const val AUTH_SCOPE = "dpv:FraudPreventionAndDetection#number-verification"
     const val BASE_AUTH_HTTPS_URL = "https://auth.openxpand.com"
     const val BASE_CELLULAR_HTTP_URL = "http://opengw.openxpand.com"
     const val BASE_CAMARA_API_URL = "https://api.openxpand.com"
 }
 
-data class OpenXpandConfig(
+data class OpenXpandConfig @JvmOverloads constructor(
     val clientId: String,
     val tenant: String,
     val redirectUri: String,
@@ -27,7 +34,7 @@ data class OpenXpandConfig(
      */
     val baseGatewayUrl: String = "https://opengw.openxpand.com",
     /**
-     * Base URL for the CAMARA Number Verification API.
+     * Base URL for the CAMARA APIs.
      * Override for staging or testing environments.
      */
     val baseCamaraApiUrl: String = OpenXpandDefaults.BASE_CAMARA_API_URL,
@@ -37,8 +44,27 @@ data class OpenXpandConfig(
      * longer than 10 s to wake from idle when WiFi is active.
      * Increase to 20 000–30 000 on affected devices.
      */
-    val cellularNetworkTimeoutMs: Int = 20_000
+    val cellularNetworkTimeoutMs: Int = 20_000,
+    /** OAuth scope tokens for both authorization methods. Each entry is one unencoded scope. */
+    val scopes: Set<String> = setOf(OpenXpandScope.NUMBER_VERIFICATION)
 ) {
+    internal val scopeParameter = scopes.also { values ->
+        require(values.isNotEmpty()) { "At least one OAuth scope is required" }
+        require(values.all { scope ->
+            scope.isNotEmpty() && scope.all { it in '!'..'~' && it != '"' && it != '\\' }
+        }) { "Each entry must be a single OAuth scope token" }
+    }.joinToString(" ")
+
+    internal fun authorizationUrl(endpoint: String, codeChallenge: String) =
+        endpoint.toHttpUrl().newBuilder()
+            .addQueryParameter("response_type", "code")
+            .addQueryParameter("client_id", clientId)
+            .addQueryParameter("redirect_uri", redirectUri)
+            .addQueryParameter("scope", scopeParameter)
+            .addQueryParameter("code_challenge", codeChallenge)
+            .addQueryParameter("code_challenge_method", "S256")
+            .build()
+
     val authEndpoint: String
         get() =
             "${OpenXpandDefaults.BASE_AUTH_HTTPS_URL}/auth/realms/$tenant/protocol/openid-connect/auth"
@@ -50,7 +76,6 @@ data class OpenXpandConfig(
     val tokenEndpoint: String
         get() = "${baseGatewayUrl.trimEnd('/')}/auth/realms/$tenant/protocol/openid-connect/token"
 
-    @Deprecated("The SDK no longer calls SIM Swap.")
     val simSwapEndpoint: String
         get() = "${baseCamaraApiUrl.trimEnd('/')}/api/camara/sim-swap/v0/check"
 

@@ -1,13 +1,40 @@
 package com.openxpand.sdk
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class OpenXpandConfigTest {
 
     @Test
     fun `authorization requests only Number Verification`() {
-        assertEquals("dpv:FraudPreventionAndDetection#number-verification", OpenXpandDefaults.AUTH_SCOPE)
+        assertEquals("dpv:FraudPreventionAndDetection#number-verification", config.authorizationUrl(config.authEndpoint, "challenge").queryParameter("scope"))
+    }
+
+    @Test
+    fun `both endpoints encode built-in and custom scopes as one parameter`() {
+        val custom = config.copy(scopes = setOf(
+            OpenXpandScope.OPENID, OpenXpandScope.SIM_SWAP, OpenXpandScope.NUMBER_VERIFICATION, "custom:read"
+        ))
+        for (endpoint in listOf(custom.authEndpoint, custom.cellularAuthEndpoint)) {
+            val url = custom.authorizationUrl(endpoint, "challenge")
+            assertEquals(listOf("openid dpv:FraudPreventionAndDetection#sim-swap " +
+                "dpv:FraudPreventionAndDetection#number-verification custom:read"), url.queryParameterValues("scope"))
+            assertEquals(null, url.fragment)
+        }
+    }
+
+    @Test
+    fun `SIM Swap can be requested alone`() {
+        val custom = config.copy(scopes = setOf(OpenXpandScope.SIM_SWAP))
+        assertEquals(OpenXpandScope.SIM_SWAP, custom.scopeParameter)
+    }
+
+    @Test
+    fun `rejects missing and malformed scope tokens`() {
+        for (invalid in listOf(emptySet(), setOf(""), setOf("openid extra"), setOf("a\nb"))) {
+            assertThrows(IllegalArgumentException::class.java) { config.copy(scopes = invalid) }
+        }
     }
 
     private val config = OpenXpandConfig(
